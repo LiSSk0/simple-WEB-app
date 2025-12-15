@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Customer & Orders Service by Elizaveta and Daria</title>
+
+<!-- React и Babel -->
+<script src="https://unpkg.com/react@17/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<!-- Подключение внешнего CSS -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+function App() {
+    // состояния для городов, клиентов, заказов
+    const [cities, setCities] = React.useState([]);
+    const [customers, setCustomers] = React.useState([]);
+    const [orders, setOrders] = React.useState([]);
+
+    // поля ввода
+    const [newCity, setNewCity] = React.useState("");
+    const [customerName, setCustomerName] = React.useState("");
+    const [customerCityId, setCustomerCityId] = React.useState("");
+    const [customerPhone, setCustomerPhone] = React.useState("");
+    const [orderCustomerId, setOrderCustomerId] = React.useState("");
+    const [orderProduct, setOrderProduct] = React.useState("");
+    const [orderAmount, setOrderAmount] = React.useState(1);
+
+    // загрузка данных с сервера
+    function loadCities() {
+        fetch("ShowCities.jsp")
+            .then(r => r.text())
+            .then(t => {
+                try { 
+                    const data = JSON.parse(t); 
+                    setCities(data);
+                    if (!customerCityId && data.length>0) setCustomerCityId(data[0].id);
+                } catch(e){ console.error(t); setCities([]); }
+            });
+    }
+
+    function loadCustomers() {
+        fetch("ShowCustomers.jsp")
+            .then(r => r.text())
+            .then(t => {
+                try { 
+                    const data = JSON.parse(t);
+                    setCustomers(data);
+                    if (!orderCustomerId && data.length>0) setOrderCustomerId(data[0].id);
+                } catch(e){ console.error(t); setCustomers([]); }
+            });
+    }
+
+    function loadOrders() {
+        fetch("ShowOrders.jsp")
+            .then(r => r.text())
+            .then(t => {
+                try { setOrders(JSON.parse(t)); } 
+                catch(e){ console.error(t); setOrders([]); }
+            });
+    }
+
+    // функция POST для форм
+    function postForm(url, params){
+        const body = Object.keys(params).map(k=>encodeURIComponent(k)+"="+encodeURIComponent(params[k])).join("&");
+        return fetch(url,{
+            method:"POST",
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body
+        }).then(r=>r.text()).then(t=>{
+            try { return JSON.parse(t); } catch(e){ return {status:"error", message:t}; }
+        });
+    }
+
+    // добавление города
+    function addCity(){
+        if(!newCity){ alert("Введите название города"); return; }
+        postForm("AddCity.jsp",{ name:newCity }).then(resp=>{
+            if(resp.status==="ok"){ setNewCity(""); loadCities(); }
+            else alert("Ошибка: " + resp.message);
+        });
+    }
+
+    // добавление клиента
+    function addCustomer(){
+        if(!customerName || !customerCityId){ alert("Введите данные клиента"); return; }
+        postForm("AddCustomer.jsp",{ Cname:customerName, Ccity:customerCityId, Cphone:customerPhone })
+            .then(resp=>{
+                if(resp.status==="ok"){ 
+                    setCustomerName(""); setCustomerPhone("");
+                    loadCustomers(); loadOrders();
+                } else alert("Ошибка: " + resp.message);
+            });
+    }
+
+    // добавление заказа
+    function addOrder(){
+        if(!orderCustomerId || !orderProduct || orderAmount <= 0){ alert("Введите данные заказа корректно (Amount > 0)"); return; }
+        postForm("AddOrder.jsp",{ customer_id:orderCustomerId, product:orderProduct, amount:orderAmount })
+            .then(resp=>{
+                if(resp.status==="ok"){ setOrderProduct(""); setOrderAmount(1); loadOrders(); }
+                else alert("Ошибка: " + resp.message);
+            });
+    }
+
+    // удаление города
+    function deleteCity(id){
+        if(!confirm("Удалить город?")) return;
+        postForm("DeleteCity.jsp",{id}).then(resp=>{
+            if(resp.status==="ok") loadCities();
+            else alert("Ошибка: "+resp.message);
+        });
+    }
+
+    // удаление клиента
+    function deleteCustomer(id){
+        if(!confirm("Удалить клиента?")) return;
+        postForm("DeleteCustomer.jsp",{id}).then(resp=>{
+            if(resp.status==="ok"){ loadCustomers(); loadOrders(); }
+            else alert("Ошибка: "+resp.message);
+        });
+    }
+
+    // удаление заказа
+    function deleteOrder(id){
+        if(!confirm("Удалить заказ?")) return;
+        postForm("DeleteOrder.jsp",{id}).then(resp=>{
+            if(resp.status==="ok") loadOrders();
+            else alert("Ошибка: "+resp.message);
+        });
+    }
+
+    // первичная загрузка
+    React.useEffect(()=>{ loadCities(); loadCustomers(); loadOrders(); },[]);
+
+    return (
+        <div>
+            <h1>Customer & Orders Service by Elizaveta and Daria</h1>
+
+            <div className="section">
+                <h2>Добавить город</h2>
+                <input placeholder="City Name" value={newCity} onChange={e=>setNewCity(e.target.value)} />
+                <button onClick={addCity}>Add City</button>
+                <table>
+                    <thead><tr><th>ID</th><th>City</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {cities.map(c=><tr key={c.id}><td>{c.id}</td><td>{c.city_name}</td><td><button onClick={()=>deleteCity(c.id)}>Delete</button></td></tr>)}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="section">
+                <h2>Добавить клиента</h2>
+                <input placeholder="Name" value={customerName} onChange={e=>setCustomerName(e.target.value)} />
+                <select value={customerCityId} onChange={e=>setCustomerCityId(e.target.value)}>
+                    {cities.map(c=><option key={c.id} value={c.id}>{c.city_name}</option>)}
+                </select>
+                <input placeholder="Phone" value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} />
+                <button onClick={addCustomer}>Add Customer</button>
+            </div>
+
+            <div className="section">
+                <h2>Список клиентов</h2>
+                <table>
+                    <thead><tr><th>Name</th><th className="col">City</th><th>Phone</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {customers.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.city_name}</td><td>{c.phone}</td><td><button onClick={()=>deleteCustomer(c.id)}>Delete</button></td></tr>)}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="section">
+                <h2>Добавить заказ</h2>
+                <select value={orderCustomerId} onChange={e=>setOrderCustomerId(e.target.value)}>
+                    {customers.map(c=><option key={c.id} value={c.id}>{c.name} ({c.city_name})</option>)}
+                </select>
+                <input placeholder="Product" value={orderProduct} onChange={e=>setOrderProduct(e.target.value)} />
+                <input type="number" min="1" value={orderAmount} onChange={e=>setOrderAmount(e.target.value)} style={{width:60}} />
+                <button onClick={addOrder}>Add Order</button>
+            </div>
+
+            <div className="section">
+                <h2>Заказы</h2>
+                <table>
+                    <thead><tr><th>Id</th><th>Customer</th><th>Product</th><th>Amount</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {orders.map(o=><tr key={o.id}>
+                            <td>{o.id}</td>
+                            <td>{o.customer_name}</td>
+                            <td>{o.product}</td>
+                            <td>{o.amount}</td>
+                            <td><button onClick={()=>deleteOrder(o.id)}>Delete</button></td>
+                        </tr>)}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+ReactDOM.render(<App />, document.getElementById("root"));
+</script>
+</body>
+</html>
